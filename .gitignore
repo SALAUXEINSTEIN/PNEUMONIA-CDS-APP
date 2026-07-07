@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.h5
+*.hdf5
+*.log
+*.tmp
+.DS_Store
+.vscode/
+.venv/
+.env
+debug_gradcam.py
