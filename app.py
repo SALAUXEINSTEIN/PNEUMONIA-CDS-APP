@@ -39,7 +39,7 @@ from gradcam import make_gradcam_heatmap, overlay_gradcam
 
 # - a TF SavedModel directory, e.g. "model/mobilenetv2_pneumonia_savedmodel"
 
-APP_DIR = os.path.dirname(**file**)
+APP_DIR = os.path.dirname(__file__)
 
 MODEL_PATH = os.environ.get(
 "PNEUMONIA_MODEL_PATH",
