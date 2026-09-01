@@ -19,6 +19,7 @@ and pointing Streamlit Cloud at app.py (see README.md for full steps).
 """
 
 import os
+
 import numpy as np
 import streamlit as st
 import tensorflow as tf
@@ -33,17 +34,31 @@ from gradcam import make_gradcam_heatmap, overlay_gradcam
 
 # ---------------------------------------------------------------------------
 
-# Point this at your trained model. Supports either:
+# Point this at your trained model.
 
-# - a .h5 file, e.g. "model/mobilenetv2_pneumonia.h5"
+#
 
-# - a TF SavedModel directory, e.g. "model/mobilenetv2_pneumonia_savedmodel"
+# Supports either:
 
-APP_DIR = os.path.dirname(__file__)
+# - a .h5 file:
+
+# "model/mobilenetv2_pneumonia.h5"
+
+#
+
+# - a TensorFlow SavedModel directory:
+
+# "model/mobilenetv2_pneumonia_savedmodel"
+
+APP_DIR = os.path.dirname(**file**)
 
 MODEL_PATH = os.environ.get(
 "PNEUMONIA_MODEL_PATH",
-os.path.join(APP_DIR, "model", "mobilenetv2_phase2_best.h5"),
+os.path.join(
+APP_DIR,
+"model",
+"mobilenetv2_phase2_best.h5",
+),
 )
 
 DECISION_THRESHOLD = 0.5
@@ -87,13 +102,22 @@ model = keras.models.load_model(
 return model
 ```
 
-def run_inference(model: keras.Model, model_input: np.ndarray):
+def run_inference(
+model: keras.Model,
+model_input: np.ndarray,
+):
+"""
+Run model inference and return:
+label,
+pneumonia probability,
+predicted-class confidence.
+"""
 
 ```
 prob_pneumonia = float(
     model.predict(
         model_input,
-        verbose=0
+        verbose=0,
     )[0, 0]
 )
 
@@ -114,7 +138,7 @@ return label, prob_pneumonia, confidence
 
 # ---------------------------------------------------------------------------
 
-# Sidebar — model information, disclaimer and limitations
+# Sidebar — Model information, disclaimer and limitations
 
 # ---------------------------------------------------------------------------
 
@@ -164,10 +188,13 @@ st.markdown(
 * Trained on a **pediatric** cohort from a single institution (Guangzhou
   Women and Children's Medical Center) — performance may not generalise to
   adult populations or other imaging equipment/protocols.
+
 * Binary classification only (Normal vs. Pneumonia); does not distinguish
   bacterial vs. viral pneumonia or detect other pathologies.
+
 * Class imbalance in the training data (more pneumonia than normal images)
   may bias the model toward over-predicting pneumonia.
+
 * Image quality, positioning, and artefacts not represented in the training
   set may reduce reliability.
   """
@@ -228,32 +255,34 @@ accept_multiple_files=False,
 if uploaded_file is not None:
 
 ```
+# Load uploaded image
 image = load_image_from_bytes(uploaded_file)
 
+# Prepare image for model
 display_array, model_input = prepare_for_model(image)
 
+# Run inference and Grad-CAM
 with st.spinner(
     "Running inference and generating explanation..."
 ):
 
     label, prob_pneumonia, confidence = run_inference(
         model,
-        model_input
+        model_input,
     )
 
     heatmap, _ = make_gradcam_heatmap(
         model_input,
-        model
+        model,
     )
 
     overlay = overlay_gradcam(
         display_array,
-        heatmap
+        heatmap,
     )
 
-
 # -----------------------------------------------------------------------
-# Display images
+# Display original image and Grad-CAM
 # -----------------------------------------------------------------------
 
 col1, col2 = st.columns(2)
@@ -264,9 +293,8 @@ with col1:
 
     st.image(
         display_array,
-        use_container_width=True
+        use_container_width=True,
     )
-
 
 with col2:
 
@@ -274,14 +302,13 @@ with col2:
 
     st.image(
         overlay,
-        use_container_width=True
+        use_container_width=True,
     )
 
     st.caption(
         "Warmer colours (red/yellow) indicate regions that most "
         "influenced the prediction."
     )
-
 
 # -----------------------------------------------------------------------
 # Prediction result
@@ -293,7 +320,6 @@ st.subheader("Prediction")
 
 pred_col1, pred_col2 = st.columns([1, 2])
 
-
 with pred_col1:
 
     if label == "PNEUMONIA":
@@ -304,12 +330,11 @@ with pred_col1:
 
         st.success(f"**{label}**")
 
-
 with pred_col2:
 
     st.metric(
         "P(Pneumonia)",
-        f"{prob_pneumonia:.1%}"
+        f"{prob_pneumonia:.1%}",
     )
 
     st.progress(prob_pneumonia)
@@ -319,7 +344,6 @@ with pred_col2:
         f"{confidence:.1%} "
         f"(decision threshold = {DECISION_THRESHOLD:.2f})"
     )
-
 
 # -----------------------------------------------------------------------
 # Clinical reminder
@@ -373,3 +397,37 @@ class imbalance between Normal and Pneumonia cases, plus data augmentation
 the training set.
 """
 )
+
+````
+
+### Before you push it
+
+There are **three things I want you to check** in your GitHub repository:
+
+```text
+pneumonia-cds-app/
+│
+├── app.py
+├── preprocessing.py
+├── gradcam.py
+├── requirements.txt
+│
+└── model/
+    └── mobilenetv2_phase2_best.h5
+````
+
+The important part is that this path:
+
+```python
+os.path.join(
+    APP_DIR,
+    "model",
+    "mobilenetv2_phase2_best.h5",
+)
+```
+
+must correspond to the actual location of your model in GitHub.
+
+Also make sure your `requirements.txt` contains compatible packages. From the logs you showed earlier, Streamlit is currently installing **TensorFlow 2.21.0, Python 3.11, NumPy 2.1.3 and Streamlit 1.62.0**, so after fixing `app.py`, the next thing I'd check is your `requirements.txt` and `gradcam.py`.
+
+**Do not clear the Streamlit cache yet.** First push this corrected `app.py`. If the next deployment produces an error, send me the complete new traceback and we can fix the next issue.
