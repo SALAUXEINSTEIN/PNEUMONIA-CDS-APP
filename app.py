@@ -2,383 +2,338 @@
 app.py
 
 Clinical Decision Support (CDS) application for pneumonia detection from
-chest X-rays, implementing the three-tier architecture described in
-Section 3.7.1 of the dissertation:
+chest X-rays.
 
-```
-1. Deep Learning Backend  -> load_model() + preprocessing.py
-2. Grad-CAM Explanation   -> gradcam.py
-3. Streamlit Front-End    -> everything in this file
-```
+Architecture:
+    1. Deep Learning Backend  -> load_model() + preprocessing.py
+    2. Grad-CAM Explanation   -> gradcam.py
+    3. Streamlit Front-End    -> this file
 
-Run locally with:
-streamlit run app.py
-
-Deploy on Streamlit Community Cloud by pushing this folder to a GitHub repo
-and pointing Streamlit Cloud at app.py (see README.md for full steps).
+Run locally:
+    streamlit run app.py
 """
 
 import os
 
 import numpy as np
 import streamlit as st
-import tensorflow as tf
 from tensorflow import keras
 
 from preprocessing import load_image_from_bytes, prepare_for_model
 from gradcam import make_gradcam_heatmap, overlay_gradcam
 
-# ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
 # Configuration
-
 # ---------------------------------------------------------------------------
 
-# Point this at your trained model.
-
-#
-
-# Supports either:
-
-# - a .h5 file:
-
-# "model/mobilenetv2_pneumonia.h5"
-
-#
-
-# - a TensorFlow SavedModel directory:
-
-# "model/mobilenetv2_pneumonia_savedmodel"
-
-APP_DIR = os.path.dirname(**file**)
+APP_DIR = os.path.dirname(__file__)
 
 MODEL_PATH = os.environ.get(
-"PNEUMONIA_MODEL_PATH",
-os.path.join(
-APP_DIR,
-"model",
-"mobilenetv2_phase2_best.h5",
-),
+    "PNEUMONIA_MODEL_PATH",
+    os.path.join(
+        APP_DIR,
+        "model",
+        "mobilenetv2_phase2_best.h5",
+    ),
 )
 
 DECISION_THRESHOLD = 0.5
 
+
 # ---------------------------------------------------------------------------
-
 # Streamlit page configuration
-
 # ---------------------------------------------------------------------------
 
 st.set_page_config(
-page_title="Pneumonia CDS — Chest X-Ray Analysis",
-page_icon="🫁",
-layout="wide",
+    page_title="Pneumonia CDS — Chest X-Ray Analysis",
+    page_icon="🫁",
+    layout="wide",
 )
 
-# ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
 # 1. Deep Learning Backend
-
 # ---------------------------------------------------------------------------
-
-# Load the trained model once and cache it across Streamlit reruns.
 
 @st.cache_resource(show_spinner="Loading model...")
 def load_model(model_path: str) -> keras.Model:
+    """Load and cache the trained pneumonia classification model."""
 
-```
-if not os.path.exists(model_path):
-    raise FileNotFoundError(
-        f"Model not found at '{model_path}'. "
-        f"Set the PNEUMONIA_MODEL_PATH environment variable, "
-        f"or place your trained model at that path."
+    if not os.path.exists(model_path):
+        raise FileNotFoundError(
+            f"Model not found at '{model_path}'. "
+            f"Set the PNEUMONIA_MODEL_PATH environment variable, "
+            f"or place your trained model at that path."
+        )
+
+    model = keras.models.load_model(
+        model_path,
+        compile=False,
     )
 
-model = keras.models.load_model(
-    model_path,
-    compile=False,
-)
+    return model
 
-return model
-```
 
 def run_inference(
-model: keras.Model,
-model_input: np.ndarray,
+    model: keras.Model,
+    model_input: np.ndarray,
 ):
-"""
-Run model inference and return:
-label,
-pneumonia probability,
-predicted-class confidence.
-"""
+    """Run inference and return label, probability and confidence."""
 
-```
-prob_pneumonia = float(
-    model.predict(
+    prediction = model.predict(
         model_input,
         verbose=0,
-    )[0, 0]
-)
+    )
 
-label = (
-    "PNEUMONIA"
-    if prob_pneumonia >= DECISION_THRESHOLD
-    else "NORMAL"
-)
+    prob_pneumonia = float(prediction[0, 0])
 
-confidence = (
-    prob_pneumonia
-    if label == "PNEUMONIA"
-    else (1 - prob_pneumonia)
-)
+    label = (
+        "PNEUMONIA"
+        if prob_pneumonia >= DECISION_THRESHOLD
+        else "NORMAL"
+    )
 
-return label, prob_pneumonia, confidence
-```
+    confidence = (
+        prob_pneumonia
+        if label == "PNEUMONIA"
+        else 1.0 - prob_pneumonia
+    )
+
+    return label, prob_pneumonia, confidence
+
 
 # ---------------------------------------------------------------------------
-
-# Sidebar — Model information, disclaimer and limitations
-
+# Sidebar
 # ---------------------------------------------------------------------------
 
 with st.sidebar:
 
-```
-st.header("About this tool")
+    st.header("About this tool")
 
-st.markdown(
-    """
-```
+    st.markdown(
+        """
+This application is a **research prototype** built as part of a
+dissertation project investigating deep-learning-based clinical decision
+support for pneumonia screening from chest X-rays.
 
-This application is a **research prototype** built as part of a dissertation
-project investigating deep-learning-based clinical decision support for
-pneumonia screening from chest X-rays.
+**Model:** MobileNetV2 using transfer learning and fine-tuning.
 
-**Model:** MobileNetV2 (transfer learning), fine-tuned on the Kermany et al.
-(2018) Labeled Chest X-Ray Images dataset (Mendeley Data V2).
+**Dataset:** Kermany et al. (2018) Labeled Chest X-Ray Images dataset
+(Mendeley Data V2).
 
-**Explainability:** predictions are accompanied by a Grad-CAM heatmap
-highlighting the image regions that most influenced the model's decision.
-"""
-)
+**Explainability:** Predictions are accompanied by a Grad-CAM heatmap
+highlighting image regions that most influenced the model's decision.
+        """
+    )
 
-```
-st.divider()
+    st.divider()
 
-st.subheader("⚠️ Clinical Disclaimer")
+    st.subheader("⚠️ Clinical Disclaimer")
 
-st.warning(
-    "This tool is **not a certified medical device** and must **not be "
-    "used as the sole basis for any diagnostic or treatment decision. "
-    "It is intended for research and educational demonstration only. "
-    "All outputs should be reviewed by a qualified radiologist or "
-    "clinician, and any clinical decision must incorporate full patient "
-    "history, symptoms, and other diagnostic modalities."
-)
+    st.warning(
+        "This tool is **not a certified medical device** and must **not be "
+        "used as the sole basis for any diagnostic or treatment decision. "
+        "It is intended for research and educational demonstration only. "
+        "All outputs should be reviewed by a qualified radiologist or "
+        "clinician, and any clinical decision must incorporate full patient "
+        "history, symptoms, and other diagnostic modalities."
+    )
 
-st.divider()
+    st.divider()
 
-st.subheader("Known limitations")
+    st.subheader("Known limitations")
 
-st.markdown(
-    """
-```
-
-* Trained on a **pediatric** cohort from a single institution (Guangzhou
-  Women and Children's Medical Center) — performance may not generalise to
+    st.markdown(
+        """
+- Trained on a **pediatric** cohort from a single institution (Guangzhou
+  Women and Children's Medical Center). Performance may not generalise to
   adult populations or other imaging equipment/protocols.
 
-* Binary classification only (Normal vs. Pneumonia); does not distinguish
-  bacterial vs. viral pneumonia or detect other pathologies.
+- Binary classification only (Normal vs. Pneumonia).
 
-* Class imbalance in the training data (more pneumonia than normal images)
-  may bias the model toward over-predicting pneumonia.
+- Does not distinguish bacterial from viral pneumonia.
 
-* Image quality, positioning, and artefacts not represented in the training
+- Does not detect other thoracic pathologies.
+
+- Class imbalance in the training data may bias the model toward
+  over-predicting pneumonia.
+
+- Image quality, positioning and artefacts not represented in the training
   set may reduce reliability.
-  """
-  )
+        """
+    )
+
 
 # ---------------------------------------------------------------------------
-
 # Main panel
-
 # ---------------------------------------------------------------------------
 
 st.title(
-"🫁 Pneumonia Detection — Chest X-Ray Clinical Decision Support"
+    "🫁 Pneumonia Detection — Chest X-Ray Clinical Decision Support"
 )
 
 st.caption(
-"Upload a chest X-ray image to receive a model prediction and a "
-"Grad-CAM explanation of which regions drove that prediction."
+    "Upload a chest X-ray image to receive a model prediction and a "
+    "Grad-CAM explanation of which regions drove that prediction."
 )
 
+
 # ---------------------------------------------------------------------------
-
 # Load model
-
 # ---------------------------------------------------------------------------
 
 try:
 
-```
-model = load_model(MODEL_PATH)
-```
+    model = load_model(MODEL_PATH)
 
 except FileNotFoundError as e:
 
-```
-st.error(str(e))
-st.stop()
-```
+    st.error(str(e))
+    st.stop()
+
 
 # ---------------------------------------------------------------------------
-
 # Image upload
-
 # ---------------------------------------------------------------------------
 
 uploaded_file = st.file_uploader(
-"Upload a chest X-ray image (JPG or PNG)",
-type=["jpg", "jpeg", "png"],
-accept_multiple_files=False,
+    "Upload a chest X-ray image (JPG or PNG)",
+    type=["jpg", "jpeg", "png"],
+    accept_multiple_files=False,
 )
 
+
 # ---------------------------------------------------------------------------
-
 # Prediction and Grad-CAM
-
 # ---------------------------------------------------------------------------
 
 if uploaded_file is not None:
 
-```
-# Load uploaded image
-image = load_image_from_bytes(uploaded_file)
+    try:
 
-# Prepare image for model
-display_array, model_input = prepare_for_model(image)
+        # Load uploaded image
+        image = load_image_from_bytes(uploaded_file)
 
-# Run inference and Grad-CAM
-with st.spinner(
-    "Running inference and generating explanation..."
-):
+        # Prepare image for the model
+        display_array, model_input = prepare_for_model(image)
 
-    label, prob_pneumonia, confidence = run_inference(
-        model,
-        model_input,
-    )
+        # Run inference and Grad-CAM
+        with st.spinner(
+            "Running inference and generating explanation..."
+        ):
 
-    heatmap, _ = make_gradcam_heatmap(
-        model_input,
-        model,
-    )
+            label, prob_pneumonia, confidence = run_inference(
+                model,
+                model_input,
+            )
 
-    overlay = overlay_gradcam(
-        display_array,
-        heatmap,
-    )
+            heatmap, _ = make_gradcam_heatmap(
+                model_input,
+                model,
+            )
 
-# -----------------------------------------------------------------------
-# Display original image and Grad-CAM
-# -----------------------------------------------------------------------
+            overlay = overlay_gradcam(
+                display_array,
+                heatmap,
+            )
 
-col1, col2 = st.columns(2)
+        # -------------------------------------------------------------------
+        # Display images
+        # -------------------------------------------------------------------
 
-with col1:
+        col1, col2 = st.columns(2)
 
-    st.subheader("Original Image")
+        with col1:
 
-    st.image(
-        display_array,
-        use_container_width=True,
-    )
+            st.subheader("Original Image")
 
-with col2:
+            st.image(
+                display_array,
+                use_container_width=True,
+            )
 
-    st.subheader("Grad-CAM Explanation")
+        with col2:
 
-    st.image(
-        overlay,
-        use_container_width=True,
-    )
+            st.subheader("Grad-CAM Explanation")
 
-    st.caption(
-        "Warmer colours (red/yellow) indicate regions that most "
-        "influenced the prediction."
-    )
+            st.image(
+                overlay,
+                use_container_width=True,
+            )
 
-# -----------------------------------------------------------------------
-# Prediction result
-# -----------------------------------------------------------------------
+            st.caption(
+                "Warmer colours (red/yellow) indicate regions that most "
+                "influenced the prediction."
+            )
 
-st.divider()
+        # -------------------------------------------------------------------
+        # Prediction result
+        # -------------------------------------------------------------------
 
-st.subheader("Prediction")
+        st.divider()
 
-pred_col1, pred_col2 = st.columns([1, 2])
+        st.subheader("Prediction")
 
-with pred_col1:
+        pred_col1, pred_col2 = st.columns([1, 2])
 
-    if label == "PNEUMONIA":
+        with pred_col1:
 
-        st.error(f"**{label}**")
+            if label == "PNEUMONIA":
+                st.error(f"**{label}**")
+            else:
+                st.success(f"**{label}**")
 
-    else:
+        with pred_col2:
 
-        st.success(f"**{label}**")
+            st.metric(
+                "P(Pneumonia)",
+                f"{prob_pneumonia:.1%}",
+            )
 
-with pred_col2:
+            st.progress(prob_pneumonia)
 
-    st.metric(
-        "P(Pneumonia)",
-        f"{prob_pneumonia:.1%}",
-    )
+            st.caption(
+                f"Model confidence in the predicted class: "
+                f"{confidence:.1%} "
+                f"(decision threshold = {DECISION_THRESHOLD:.2f})"
+            )
 
-    st.progress(prob_pneumonia)
+        # -------------------------------------------------------------------
+        # Clinical reminder
+        # -------------------------------------------------------------------
 
-    st.caption(
-        f"Model confidence in the predicted class: "
-        f"{confidence:.1%} "
-        f"(decision threshold = {DECISION_THRESHOLD:.2f})"
-    )
+        st.info(
+            "🔎 Remember: this prediction is a decision-support aid, not a "
+            "diagnosis. Please correlate with clinical findings and refer "
+            "to a qualified clinician."
+        )
 
-# -----------------------------------------------------------------------
-# Clinical reminder
-# -----------------------------------------------------------------------
+    except Exception as e:
 
-st.info(
-    "🔎 Remember: this prediction is a decision-support aid, not a "
-    "diagnosis. Please correlate with clinical findings and refer to "
-    "a qualified clinician."
-)
-```
+        st.error(
+            "An error occurred while processing the uploaded image."
+        )
+
+        st.exception(e)
 
 else:
 
-```
-st.info(
-    "👆 Upload a chest X-ray image to get started."
-)
-```
+    st.info(
+        "👆 Upload a chest X-ray image to get started."
+    )
+
 
 # ---------------------------------------------------------------------------
-
 # Training information
-
 # ---------------------------------------------------------------------------
 
 st.divider()
 
 with st.expander("ℹ️ How this model was trained"):
 
-```
-st.markdown(
-    """
-```
-
+    st.markdown(
+        """
 This model was trained using a two-phase transfer-learning strategy on
 MobileNetV2 pre-trained on ImageNet:
 
@@ -388,46 +343,11 @@ MobileNetV2 pre-trained on ImageNet:
 
 2. **Phase 2 — Fine-tuning:** the last 30 layers of the base model were
    unfrozen and fine-tuned jointly with the head for up to 20 epochs
-   (Adam, lr = 0.0001), with early stopping and learning-rate reduction on
-   plateau.
+   (Adam, lr = 0.0001), with early stopping and learning-rate reduction
+   on plateau.
 
-Training used class-weighted binary cross-entropy loss to address the
-class imbalance between Normal and Pneumonia cases, plus data augmentation
-(rotation, zoom, shift, shear, brightness, horizontal flip) applied only to
-the training set.
-"""
-)
-
-````
-
-### Before you push it
-
-There are **three things I want you to check** in your GitHub repository:
-
-```text
-pneumonia-cds-app/
-│
-├── app.py
-├── preprocessing.py
-├── gradcam.py
-├── requirements.txt
-│
-└── model/
-    └── mobilenetv2_phase2_best.h5
-````
-
-The important part is that this path:
-
-```python
-os.path.join(
-    APP_DIR,
-    "model",
-    "mobilenetv2_phase2_best.h5",
-)
-```
-
-must correspond to the actual location of your model in GitHub.
-
-Also make sure your `requirements.txt` contains compatible packages. From the logs you showed earlier, Streamlit is currently installing **TensorFlow 2.21.0, Python 3.11, NumPy 2.1.3 and Streamlit 1.62.0**, so after fixing `app.py`, the next thing I'd check is your `requirements.txt` and `gradcam.py`.
-
-**Do not clear the Streamlit cache yet.** First push this corrected `app.py`. If the next deployment produces an error, send me the complete new traceback and we can fix the next issue.
+Training used class-weighted binary cross-entropy loss to address class
+imbalance between Normal and Pneumonia cases, together with data
+augmentation applied only to the training set.
+        """
+    )
